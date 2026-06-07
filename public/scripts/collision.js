@@ -1,5 +1,4 @@
-// collision.js — Funciones para detectar choques
-// Se separan las colisiones para que el código del juego sea más fácil de leer.
+// collision.js — Módulo utilitario puro para calcular colisiones geométricas contra los bordes, uno mismo y comida
 
 function checkWallCollision(head, cols, rows) {
     return (

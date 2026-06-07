@@ -1,5 +1,4 @@
-// game.js — Archivo principal del juego
-// Controla estados, turnos, puntajes, niveles, nombres, modo de juego, sonidos y ranking.
+// game.js — Motor central del juego que coordina los bucles de renderizado, turnos, puntajes y eventos UI
 
 class Game {
     constructor() {
@@ -33,9 +32,41 @@ class Game {
         const clean = String(value || "")
             .trim()
             .replace(/\s+/g, " ")
-            .slice(0, 14);
+            .slice(0, 30);
 
         return clean || fallback;
+    }
+
+    validateNames() {
+        const input1 = document.getElementById("player1Input");
+        const input2 = document.getElementById("player2Input");
+        const err1 = document.getElementById("player1Error");
+        const err2 = document.getElementById("player2Error");
+        const regex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]{2,30}$/;
+
+        let isValid = true;
+
+        if (err1) err1.textContent = "";
+        if (err2) err2.textContent = "";
+
+        const name1 = input1 ? input1.value.trim() : "";
+        if (!regex.test(name1)) {
+            if (err1) {
+                err1.textContent = "Usa solo letras (entre 2 y 30 caracteres).";
+            }
+            isValid = false;
+        }
+
+        if (this.gameMode === "versus") {
+            const name2 = input2 ? input2.value.trim() : "";
+            if (!regex.test(name2)) {
+                if (err2) {
+                    err2.textContent = "Usa solo letras (entre 2 y 30 caracteres).";
+                }
+                isValid = false;
+            }
+        }
+        return isValid;
     }
 
     applyPlayerNames() {
@@ -87,6 +118,16 @@ class Game {
                 singleModeBtn.classList.add("active");
                 versusModeBtn.classList.remove("active");
 
+                const player2Field = document.getElementById("player2NameField");
+                if (player2Field) {
+                    player2Field.classList.add("hidden");
+                }
+
+                const err1 = document.getElementById("player1Error");
+                const err2 = document.getElementById("player2Error");
+                if (err1) err1.textContent = "";
+                if (err2) err2.textContent = "";
+
                 if (player2Input) {
                     player2Input.disabled = true;
                     player2Input.value = "CPU";
@@ -106,6 +147,16 @@ class Game {
 
                 versusModeBtn.classList.add("active");
                 singleModeBtn.classList.remove("active");
+
+                const player2Field = document.getElementById("player2NameField");
+                if (player2Field) {
+                    player2Field.classList.remove("hidden");
+                }
+
+                const err1 = document.getElementById("player1Error");
+                const err2 = document.getElementById("player2Error");
+                if (err1) err1.textContent = "";
+                if (err2) err2.textContent = "";
 
                 if (player2Input) {
                     player2Input.disabled = false;
@@ -130,7 +181,9 @@ class Game {
         if (startGameBtn) {
             startGameBtn.onclick = () => {
                 console.log("Botón iniciar presionado.");
-                this.startGame();
+                if (this.validateNames()) {
+                    this.startGame();
+                }
             };
         } else {
             console.error("No se encontró el botón startGameBtn.");
@@ -227,34 +280,46 @@ class Game {
         );
     }
 
+    // Actualiza la lógica de juego y renderiza fotograma a fotograma con interpolación LERP
     update(timestamp = 0) {
-        if (this.state !== "PLAYING") {
-            return;
-        }
+        if (this.state !== "PLAYING") return;
+
+        // Inicializar lastUpdate en el primer frame para evitar un elapsed enorme
+        if (!this.lastUpdate) this.lastUpdate = timestamp;
 
         const level = this.activeSnake.getCurrentLevel();
+        let elapsed = timestamp - this.lastUpdate;
 
-        if (timestamp - this.lastUpdate >= level.speed) {
-            this.lastUpdate = timestamp;
+        // ── Tick de lógica ──────────────────────────────────────────
+        if (elapsed >= level.speed) {
+            // Anti-espiral-de-muerte: si la pestaña estuvo inactiva, reiniciamos el reloj
+            if (elapsed > level.speed * 3) {
+                this.lastUpdate = timestamp;
+                elapsed = 0;
+            } else {
+                // Avanzamos lastUpdate exactamente speed ms → conserva el remanente para LERP exacto
+                this.lastUpdate += level.speed;
+                elapsed = timestamp - this.lastUpdate; // remanente ≥ 0
+            }
 
+            // Actualizar input y mover la serpiente
             this.input.updateDirection();
-
             this.activeSnake.direction = this.input.currentDirection;
 
-            const headBeforeMove = { ...this.activeSnake.body[0] };
-            const nextHead = { ...headBeforeMove };
-
-            if (this.input.currentDirection === "UP") nextHead.y--;
-            if (this.input.currentDirection === "DOWN") nextHead.y++;
-            if (this.input.currentDirection === "LEFT") nextHead.x--;
-            if (this.input.currentDirection === "RIGHT") nextHead.x++;
+            // Calcular hacia dónde va la cabeza
+            const nextHead = { ...this.activeSnake.body[0] };
+            if (this.activeSnake.direction === "UP")    nextHead.y--;
+            if (this.activeSnake.direction === "DOWN")  nextHead.y++;
+            if (this.activeSnake.direction === "LEFT")  nextHead.x--;
+            if (this.activeSnake.direction === "RIGHT") nextHead.x++;
 
             const willEat = checkFoodCollision(nextHead, this.food);
 
-            this.activeSnake.move(this.input.currentDirection, willEat);
+            // move() guarda oldBody internamente antes de moverse
+            this.activeSnake.move(this.activeSnake.direction, willEat);
 
-            const head = this.activeSnake.body[0];
-
+            // Detección de colisiones con la nueva posición
+            const head    = this.activeSnake.body[0];
             const hitWall = checkWallCollision(head, level.cols, level.rows);
             const hitSelf = checkSelfCollision(this.activeSnake.body);
 
@@ -263,46 +328,30 @@ class Game {
                 return;
             }
 
+            // Procesar comida
             if (willEat) {
-                const points = getPointsForLevel(level.level);
-
-                this.activeSnake.growAndScore(points);
+                this.activeSnake.growAndScore(getPointsForLevel(level.level));
                 this.activeSnake.eatingTimer = 10;
-
                 this.food.randomize(level.cols, level.rows, this.activeSnake.body);
 
                 if (typeof soundManager !== "undefined") {
-                    if (this.currentPlayer === 1) {
-                        soundManager.play("eat");
-                    } else {
-                        soundManager.play("eatArgentina");
-                    }
+                    soundManager.play(this.currentPlayer === 1 ? "eat" : "eatArgentina");
                 }
 
-                const leveledUp = this.activeSnake.levelUpIfNeeded();
-
-                if (leveledUp) {
-                    if (typeof soundManager !== "undefined") {
-                        soundManager.play("level");
-                    }
-
+                if (this.activeSnake.levelUpIfNeeded()) {
+                    if (typeof soundManager !== "undefined") soundManager.play("level");
                     this.updateLevelUI();
                 }
-
                 this.updateScoreUI();
             }
 
-            if (this.activeSnake.eatingTimer > 0) {
-                this.activeSnake.eatingTimer--;
-            }
-
-            this.renderer.drawGame(
-                this.activeSnake,
-                this.food,
-                level.cols,
-                level.rows
-            );
+            if (this.activeSnake.eatingTimer > 0) this.activeSnake.eatingTimer--;
         }
+
+        // ── Render con LERP ─────────────────────────────────────────
+        // progress: fracción del tiempo transcurrido en el tick actual (0 = inicio, 1 = fin)
+        const progress = Math.min(1, Math.max(0, elapsed / level.speed));
+        this.renderer.drawGame(this.activeSnake, this.food, level.cols, level.rows, progress);
 
         this.animationId = requestAnimationFrame((time) => this.update(time));
     }
@@ -459,12 +508,23 @@ class Game {
         const panel1 = document.getElementById("panel1");
         const panel2 = document.getElementById("panel2");
 
-        if (panel1) {
-            panel1.classList.toggle("active", this.currentPlayer === 1 && this.state === "PLAYING");
-        }
-
-        if (panel2) {
-            panel2.classList.toggle("active", this.currentPlayer === 2 && this.state === "PLAYING");
+        if (this.gameMode === "single") {
+            if (panel1) {
+                panel1.classList.remove("hidden");
+                panel1.classList.toggle("active", this.state === "PLAYING");
+            }
+            if (panel2) {
+                panel2.classList.add("hidden");
+            }
+        } else {
+            if (panel1) {
+                panel1.classList.remove("hidden");
+                panel1.classList.toggle("active", this.currentPlayer === 1 && this.state === "PLAYING");
+            }
+            if (panel2) {
+                panel2.classList.remove("hidden");
+                panel2.classList.toggle("active", this.currentPlayer === 2 && this.state === "PLAYING");
+            }
         }
     }
 

@@ -1,5 +1,4 @@
-// levels.js — Configuración de niveles del Snake Romano
-// Define tamaño del tablero, velocidad y puntaje según nivel.
+// levels.js — Diccionario constante de configuración de niveles, control de dificultad y retornos de puntaje
 
 const SNAKE_LEVELS = [
     {

@@ -1,5 +1,4 @@
-// food.js — Manejo de comida
-// La comida cambia según el jugador: pizza para Italia y mate para Argentina.
+// food.js — Clase encargada de la reubicación aleatoria y tipificación dinámica de la comida
 
 class Food {
     constructor() {

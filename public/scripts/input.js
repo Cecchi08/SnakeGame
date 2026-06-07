@@ -1,5 +1,4 @@
-// input.js — Controles de teclado y controles táctiles
-// Este archivo lee las teclas del jugador activo y evita que la página haga scroll.
+// input.js — Clase de captura de eventos asíncronos para el teclado y controles táctiles de los jugadores
 
 class InputHandler {
     constructor() {

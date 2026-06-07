@@ -63,14 +63,7 @@
                 <h2>SNAKE ROMANO</h2>
                 <p class="subtitle">Coliseo — Italia vs Argentina</p>
 
-                <div class="divider"></div>
 
-                <p>🍕 P1 Italia: <strong>WASD</strong></p>
-                <p>🧉 P2 Argentina: <strong>↑ ↓ ← →</strong></p>
-                <p>⏸ Pausa: <strong>P / ESC</strong></p>
-                <p>🏆 Objetivo: comer, sumar puntos y completar los 7 niveles.</p>
-
-                <div class="divider"></div>
 
                 <div class="mode-config">
                     <h3>Modo de juego</h3>
@@ -87,14 +80,20 @@
                 </div>
 
                 <div class="name-config">
-                    <div class="name-field">
-                        <label for="player1Input">Nombre Jugador 1</label>
-                        <input type="text" id="player1Input" maxlength="14" value="Italia" placeholder="Italia">
+                    <div class="name-field-container">
+                        <div class="name-field">
+                            <label for="player1Input">Nombre Jugador 1</label>
+                            <input type="text" id="player1Input" maxlength="30" value="Italia" placeholder="Italia" autocomplete="off">
+                        </div>
+                        <span class="validation-error" id="player1Error"></span>
                     </div>
 
-                    <div class="name-field">
-                        <label for="player2Input">Nombre Jugador 2</label>
-                        <input type="text" id="player2Input" maxlength="14" value="CPU" placeholder="Argentina" disabled>
+                    <div class="name-field-container hidden" id="player2NameField">
+                        <div class="name-field">
+                            <label for="player2Input">Nombre Jugador 2</label>
+                            <input type="text" id="player2Input" maxlength="30" value="CPU" placeholder="Argentina" disabled autocomplete="off">
+                        </div>
+                        <span class="validation-error" id="player2Error"></span>
                     </div>
                 </div>
 
@@ -102,27 +101,7 @@
                     ⚔ INICIAR BATALLA
                 </button>
 
-                <div class="ranking-columns menu-ranking-columns">
-                    <section class="ranking-card compact-ranking">
-                        <h3>🏆 Ranking 1 Jugador</h3>
 
-                        <button class="btn secondary small-btn ranking-clear-btn" type="button" onclick="clearScores('single')">
-                            Limpiar 1J
-                        </button>
-
-                        <ol data-ranking-list="single"></ol>
-                    </section>
-
-                    <section class="ranking-card compact-ranking">
-                        <h3>⚔ Ranking 1 vs 1</h3>
-
-                        <button class="btn secondary small-btn ranking-clear-btn" type="button" onclick="clearScores('versus')">
-                            Limpiar 1v1
-                        </button>
-
-                        <ol data-ranking-list="versus"></ol>
-                    </section>
-                </div>
             </div>
 
             <div id="pauseOverlay" class="overlay hidden">
@@ -152,27 +131,7 @@
                 <div id="goP1Score" class="score-reveal"></div>
                 <div id="goP2Score" class="score-reveal"></div>
 
-                <div class="ranking-columns menu-ranking-columns">
-                    <section class="ranking-card compact-ranking">
-                        <h3>🏆 Ranking 1 Jugador</h3>
 
-                        <button class="btn secondary small-btn ranking-clear-btn" type="button" onclick="clearScores('single')">
-                            Limpiar 1J
-                        </button>
-
-                        <ol data-ranking-list="single"></ol>
-                    </section>
-
-                    <section class="ranking-card compact-ranking">
-                        <h3>⚔ Ranking 1 vs 1</h3>
-
-                        <button class="btn secondary small-btn ranking-clear-btn" type="button" onclick="clearScores('versus')">
-                            Limpiar 1v1
-                        </button>
-
-                        <ol data-ranking-list="versus"></ol>
-                    </section>
-                </div>
 
                 <div class="divider"></div>
 

@@ -1,580 +1,453 @@
-// renderer.js — Dibujo del juego en el canvas
-// Dibuja tablero, comida, cuerpo con textura PNG y cabezas con sprites seguros.
+// renderer.js — Dibuja el tablero, la comida y la serpiente con sprites e interpolación suave
 
 class Renderer {
+    // Inicializa el canvas, carga los assets y configura el resize reactivo
     constructor(canvas) {
         this.canvas = canvas;
         this.ctx = canvas.getContext("2d");
 
-        // Imágenes de comida.
+        // --- FOOD ---
         this.foodImages = {
-            pizza: new Image(),
-            mate: new Image(),
+            pizza: this._loadImage("assets/sprites/pizza.svg"),
+            mate:  this._loadImage("assets/sprites/mate.svg"),
         };
 
-        this.foodImages.pizza.src = "assets/sprites/pizza.svg";
-        this.foodImages.mate.src = "assets/sprites/mate.svg";
-
-        // Texturas del cuerpo de cada serpiente.
+        // --- BODY SPRITES ---
+        // "horizontal" = segmento moviéndose en eje X (se muestra tal cual)
+        // "vertical"   = segmento moviéndose en eje Y (se rota 90°)
+        // "curve-XX"   = curvas en 4 variantes (se rotan según necesidad)
         this.snakeBodies = {
             1: {
-                horizontal: new Image(),
-                vertical: new Image(),
-                curveLeftUp: new Image(),
-                curveLeftDown: new Image(),
-                curveRightUp: new Image(),
-                curveRightDown: new Image(),
+                horizontal: this._loadImage("assets/sprites/italia-horizontal.png"),
+                vertical:   this._loadImage("assets/sprites/italia-horizontal.png"), // misma imagen, rotada
+                curve:      this._loadImage("assets/sprites/curve-italia.png"),
             },
             2: {
-                horizontal: new Image(),
-                vertical: new Image(),
-                curveLeftUp: new Image(),
-                curveLeftDown: new Image(),
-                curveRightUp: new Image(),
-                curveRightDown: new Image(),
+                horizontal: this._loadImage("assets/sprites/argentina-horizontal.png"),
+                vertical:   this._loadImage("assets/sprites/argentina-horizontal.png"),
+                curve:      this._loadImage("assets/sprites/curve-argentina.png"),
             },
         };
 
-        // Jugador 1: Italia.
-        this.snakeBodies[1].horizontal.src = "assets/sprites/italiacuerpo.png";
-        this.snakeBodies[1].vertical.src = "assets/sprites/italiacuerpovertical.png";
-
-        /*
-            Curvas Italia:
-            Están cruzadas a propósito porque visualmente algunas imágenes
-            pueden venir rotadas o con orientación distinta.
-        */
-        this.snakeBodies[1].curveLeftUp.src = "assets/sprites/italia-curve-l-down.png";
-        this.snakeBodies[1].curveLeftDown.src = "assets/sprites/italia-curve-l-up.png";
-        this.snakeBodies[1].curveRightUp.src = "assets/sprites/italia-curve-r-down.png";
-        this.snakeBodies[1].curveRightDown.src = "assets/sprites/italia-curve-r-up.png";
-
-        // Jugador 2: Argentina.
-        this.snakeBodies[2].horizontal.src = "assets/sprites/argentinacuerpo.png";
-        this.snakeBodies[2].vertical.src = "assets/sprites/argentinacuerpovertical.png";
-
-        /*
-            Curvas Argentina:
-            Si podés, renombrá el archivo largo a algo más limpio como:
-            argentina-curve-l-down.png
-        */
-        this.snakeBodies[2].curveLeftUp.src = "assets/sprites/_E0E5DBFA-AF69-43CE-8AE9-F9C4E46EA1FB_-removebg-preview.png";
-        this.snakeBodies[2].curveLeftDown.src = "assets/sprites/argentina-curve-l-up.png";
-        this.snakeBodies[2].curveRightUp.src = "assets/sprites/argentina-curve-r-down.png";
-        this.snakeBodies[2].curveRightDown.src = "assets/sprites/argentina-curve-r-up.png";
-
-        // Cabezas de cada serpiente según dirección.
+        // --- HEAD SPRITES ---
+        // Solo hay una imagen de cabeza por jugador; la rotamos según dirección
         this.snakeHeads = {
-            1: {
-                RIGHT: new Image(),
-                LEFT: new Image(),
-                UP: new Image(),
-                DOWN: new Image(),
-            },
-            2: {
-                RIGHT: new Image(),
-                LEFT: new Image(),
-                UP: new Image(),
-                DOWN: new Image(),
-            },
+            1: this._loadImage("assets/sprites/head-italia.png"),
+            2: this._loadImage("assets/sprites/head-argentina.png"),
         };
 
-        // Cabezas Italia.
-        this.snakeHeads[1].RIGHT.src = "assets/sprites/italiacabeza.png";
-        this.snakeHeads[1].LEFT.src = "assets/sprites/italiaizq.png";
-        this.snakeHeads[1].UP.src = "assets/sprites/italiavertical.png";
-        this.snakeHeads[1].DOWN.src = "assets/sprites/italiaabajo.png";
-
-        // Cabezas Argentina.
-        this.snakeHeads[2].RIGHT.src = "assets/sprites/argentinaderecha.png";
-        this.snakeHeads[2].LEFT.src = "assets/sprites/argentinacabeza.png";
-        this.snakeHeads[2].UP.src = "assets/sprites/argentinavertical.png";
-        this.snakeHeads[2].DOWN.src = "assets/sprites/argentinaabajo.png";
-
-        this.resize();
-
-        window.addEventListener("resize", () => {
-            this.resize();
-        });
+        // --- RESIZE ---
+        this.dpr = window.devicePixelRatio || 1;
+        this._setupResize();
+        setTimeout(() => this.resize(), 50);
     }
 
+    // Crea un Image() y le asigna un src de forma abreviada
+    _loadImage(src) {
+        const img = new Image();
+        img.src = src;
+        return img;
+    }
+
+    // Configura el listener de resize con debounce
+    _setupResize() {
+        let timer = null;
+        window.addEventListener("resize", () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => this.resize(), 80);
+        });
+
+        if (window.ResizeObserver && this.canvas.parentElement) {
+            this._ro = new ResizeObserver(() => this.resize());
+            this._ro.observe(this.canvas.parentElement);
+        }
+    }
+
+    // Ajusta el canvas al tamaño real del wrapper respetando el devicePixelRatio
     resize() {
         const wrapper = this.canvas.parentElement;
+        if (!wrapper) return;
         const rect = wrapper.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
 
-        this.canvas.width = rect.width;
-        this.canvas.height = rect.height;
+        this.dpr = window.devicePixelRatio || 1;
+
+        this.canvas.style.width  = `${rect.width}px`;
+        this.canvas.style.height = `${rect.height}px`;
+        this.canvas.width  = Math.round(rect.width  * this.dpr);
+        this.canvas.height = Math.round(rect.height * this.dpr);
+
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        this.ctx.scale(this.dpr, this.dpr);
     }
 
+    // Ancho lógico del canvas (sin DPR)
+    get W() { return this.canvas.width  / this.dpr; }
+    // Alto lógico del canvas (sin DPR)
+    get H() { return this.canvas.height / this.dpr; }
+
+    // Limpia el canvas completo
     clear() {
-        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        this.ctx.clearRect(0, 0, this.W, this.H);
     }
 
-    getThemeValue(variableName) {
-        return getComputedStyle(document.documentElement)
-            .getPropertyValue(variableName)
-            .trim();
+    // Lee una variable CSS del documento raíz
+    _cssVar(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     }
 
-    getSnakeId(snake) {
+    // Devuelve el número de jugador de la serpiente
+    _snakeId(snake) {
         return snake.playerNumber || snake.id || 1;
     }
 
-    getSnakeColors(snake) {
-        const id = this.getSnakeId(snake);
-
-        if (id === 1) {
-            return {
-                main: snake.color || "#009246",
-                border: "#006b35",
-                detail: "#f5f0e8",
-                shadow: "rgba(0, 80, 30, 0.28)",
-            };
-        }
-
-        return {
-            main: snake.color || "#74acdf",
-            border: "#2b6ca3",
-            detail: "#f5f0e8",
-            shadow: "rgba(0, 70, 120, 0.28)",
-        };
+    // Colores de fallback según el jugador
+    _snakeColors(snake) {
+        return this._snakeId(snake) === 1
+            ? { main: "#009246", border: "#006b35", shadow: "rgba(0,80,30,0.3)"  }
+            : { main: "#74acdf", border: "#2b6ca3", shadow: "rgba(0,70,120,0.3)" };
     }
 
+    // ---------------------------------------------------------------
+    // BOARD
+    // ---------------------------------------------------------------
+
+    // Dibuja el fondo del tablero con cuadrícula y bordes decorativos
     drawBoard(cols, rows) {
-        const cellWidth = this.canvas.width / cols;
-        const cellHeight = this.canvas.height / rows;
+        const { W, H } = this;
+        if (W === 0 || H === 0) return;
 
-        this.ctx.fillStyle = this.getThemeValue("--canvas-bg") || "#c8a96e";
-        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        const cw = W / cols;
+        const ch = H / rows;
 
-        // Grilla.
-        this.ctx.strokeStyle = "rgba(90, 50, 20, 0.18)";
+        // Fondo
+        this.ctx.fillStyle = this._cssVar("--canvas-bg") || "#c8a96e";
+        this.ctx.fillRect(0, 0, W, H);
+
+        // Grilla
+        this.ctx.save();
+        this.ctx.strokeStyle = "rgba(90,50,20,0.18)";
         this.ctx.lineWidth = 1;
-
-        for (let x = 0; x <= cols; x++) {
+        for (let c = 0; c <= cols; c++) {
             this.ctx.beginPath();
-            this.ctx.moveTo(x * cellWidth, 0);
-            this.ctx.lineTo(x * cellWidth, this.canvas.height);
+            this.ctx.moveTo(c * cw, 0);
+            this.ctx.lineTo(c * cw, H);
             this.ctx.stroke();
         }
-
-        for (let y = 0; y <= rows; y++) {
+        for (let r = 0; r <= rows; r++) {
             this.ctx.beginPath();
-            this.ctx.moveTo(0, y * cellHeight);
-            this.ctx.lineTo(this.canvas.width, y * cellHeight);
+            this.ctx.moveTo(0, r * ch);
+            this.ctx.lineTo(W, r * ch);
             this.ctx.stroke();
         }
+        this.ctx.restore();
 
-        // Borde externo.
+        // Borde exterior decorativo
+        this.ctx.save();
         this.ctx.strokeStyle = "#6b3a1f";
         this.ctx.lineWidth = 8;
-        this.ctx.strokeRect(4, 4, this.canvas.width - 8, this.canvas.height - 8);
-
-        // Borde interno.
+        this.ctx.strokeRect(4, 4, W - 8, H - 8);
         this.ctx.strokeStyle = "#8b5e2a";
         this.ctx.lineWidth = 3;
-        this.ctx.strokeRect(12, 12, this.canvas.width - 24, this.canvas.height - 24);
+        this.ctx.strokeRect(12, 12, W - 24, H - 24);
+        this.ctx.restore();
     }
 
-    roundedPath(x, y, width, height, radius) {
+    // ---------------------------------------------------------------
+    // FOOD
+    // ---------------------------------------------------------------
+
+    // Dibuja el elemento de comida con halo y sprite (o fallback emoji)
+    drawFood(food, cols, rows) {
+        const { W, H } = this;
+        if (!food || food.x === undefined || W === 0) return;
+
+        const cw = W / cols;
+        const ch = H / rows;
+        const cx = food.x * cw + cw / 2;
+        const cy = food.y * ch + ch / 2;
+        const r  = Math.min(cw, ch) * 0.5;
+
+        // Halo pulsante (no requiere estado, solo visual)
+        this.ctx.save();
+        this.ctx.fillStyle = "rgba(255,215,0,0.28)";
         this.ctx.beginPath();
-        this.ctx.moveTo(x + radius, y);
-        this.ctx.lineTo(x + width - radius, y);
-        this.ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-        this.ctx.lineTo(x + width, y + height - radius);
-        this.ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-        this.ctx.lineTo(x + radius, y + height);
-        this.ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-        this.ctx.lineTo(x, y + radius);
-        this.ctx.quadraticCurveTo(x, y, x + radius, y);
+        this.ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.restore();
+
+        const img  = this.foodImages[food.type || "pizza"];
+        const size = Math.min(cw, ch) * 0.85;
+        const ix   = food.x * cw + (cw - size) / 2;
+        const iy   = food.y * ch + (ch - size) / 2;
+
+        if (img && img.complete && img.naturalWidth > 0) {
+            this.ctx.drawImage(img, ix, iy, size, size);
+        } else {
+            // Fallback emoji
+            this.ctx.font = `${Math.floor(size * 0.9)}px serif`;
+            this.ctx.textAlign    = "center";
+            this.ctx.textBaseline = "middle";
+            this.ctx.fillText(food.type === "pizza" ? "🍕" : "🧉", cx, cy);
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // SNAKE — lógica de orientación
+    // ---------------------------------------------------------------
+
+    /**
+     * Determina la rotación exacta en radianes para dibujar el segmento en `index`.
+     *
+     * Sistema de coordenadas del canvas: Y crece hacia ABAJO.
+     *   - horizontal.png = serpiente moviéndose en eje X (izquierda↔derecha), SIN rotación.
+     *   - Para vertical (eje Y), rotamos horizontal.png 90° (Math.PI/2).
+     *
+     * SUPOSICIÓN sobre curve.png en orientación 0:
+     *   Conecta el lado DERECHO y el lado ABAJO → forma de esquina ┌
+     *   Rotando ese sprite:
+     *     0        → connectsRight + connectsDown  (┌)
+     *     PI/2     → connectsLeft  + connectsDown  (┐)
+     *     PI       → connectsLeft  + connectsUp    (┘)
+     *    -PI/2     → connectsRight + connectsUp    (└)
+     */
+    _getSegmentInfo(snake, index) {
+        const body = snake.body;
+        const cur  = body[index];
+        const prev = body[index - 1]; // más cerca de la cabeza
+        const next = body[index + 1]; // más cerca de la cola
+
+        // ── Segmento de cabeza (index 0): usar dirección actual
+        if (index === 0) {
+            const dir = snake.direction || "RIGHT";
+            const isVert = (dir === "UP" || dir === "DOWN");
+            return { type: "straight", rotation: isVert ? Math.PI / 2 : 0 };
+        }
+
+        // ── Cola (no hay next): orientar igual que el tramo anterior
+        if (!next) {
+            const isVert = prev && (prev.x === cur.x);
+            return { type: "straight", rotation: isVert ? Math.PI / 2 : 0 };
+        }
+
+        // ── Tramo recto: ambos vecinos comparten columna (vertical) o fila (horizontal)
+        if (prev.x === next.x) return { type: "straight", rotation: Math.PI / 2 }; // vertical
+        if (prev.y === next.y) return { type: "straight", rotation: 0 };            // horizontal
+
+        // ── Curva: vecinos en fila y columna distintas — detectar cuáles lados conecta
+        const cLeft  = prev.x < cur.x || next.x < cur.x;
+        const cRight = prev.x > cur.x || next.x > cur.x;
+        const cUp    = prev.y < cur.y || next.y < cur.y;  // y menor = más arriba en pantalla
+        const cDown  = prev.y > cur.y || next.y > cur.y;  // y mayor = más abajo en pantalla
+
+        // Rotaciones — base curve.png = ┘ (conecta LEFT + UP) en rotation = 0
+        //   ┘ rotado  90° CW  → └ (RIGHT + UP)
+        //   ┘ rotado 180°     → ┌ (RIGHT + DOWN)
+        //   ┘ rotado  90° CCW → ┐ (LEFT  + DOWN)
+        let rotation = 0;
+        if      (cLeft  && cUp)   rotation = 0;
+        else if (cRight && cUp)   rotation = Math.PI / 2;
+        else if (cRight && cDown) rotation = Math.PI;
+        else if (cLeft  && cDown) rotation = -Math.PI / 2;
+
+        return { type: "curve", rotation };
+    }
+
+    // ---------------------------------------------------------------
+    // SNAKE — dibujo de segmentos con sprite
+    // ---------------------------------------------------------------
+
+    // Dibuja un segmento de cuerpo usando el sprite correcto y su rotación
+    _drawSegmentSprite(snake, cx, cy, cw, ch, index) {
+        const id   = this._snakeId(snake);
+        const info = this._getSegmentInfo(snake, index);
+        const imgs = this.snakeBodies[id];
+        // "straight" usa el mismo sprite horizontal, rotado PI/2 para vertical
+        // "curve"    usa el sprite de curva, rotado según la variante
+        const img = info.type === "curve" ? imgs.curve : imgs.horizontal;
+
+        if (!img || !img.complete || img.naturalWidth === 0) return false;
+
+        // Tamaño ligeramente mayor a la celda para cubrir gaps
+        const w = cw * 1.05;
+        const h = ch * 1.05;
+
+        this.ctx.save();
+        this.ctx.translate(cx + cw / 2, cy + ch / 2);
+        this.ctx.rotate(info.rotation);
+        this.ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        this.ctx.restore();
+        return true;
+    }
+
+    // Dibuja la cabeza usando el sprite único, rotado según la dirección actual
+    _drawHeadSprite(snake, cx, cy, cw, ch) {
+        const id  = this._snakeId(snake);
+        const img = this.snakeHeads[id];
+
+        if (!img || !img.complete || img.naturalWidth === 0) return false;
+
+        // Dirección → ángulo de rotación
+        // Se asume que head-italia.png y head-argentina.png miran hacia la DERECHA
+        const dirRotation = {
+            RIGHT: 0,
+            DOWN:  Math.PI / 2,
+            LEFT:  Math.PI,
+            UP:   -Math.PI / 2,
+        };
+        const rotation = dirRotation[snake.direction || "RIGHT"] ?? 0;
+
+        // Tamaño de la cabeza (un poco mayor para que destaque)
+        const isEating = snake.eatingTimer && snake.eatingTimer > 0;
+        const size = Math.min(cw, ch) * (isEating ? 1.5 : 1.3);
+
+        this.ctx.save();
+        this.ctx.shadowColor  = "rgba(0,0,0,0.35)";
+        this.ctx.shadowBlur   = 6;
+        this.ctx.shadowOffsetY = 2;
+        this.ctx.translate(cx + cw / 2, cy + ch / 2);
+        this.ctx.rotate(rotation);
+        this.ctx.drawImage(img, -size / 2, -size / 2, size, size);
+        this.ctx.restore();
+        return true;
+    }
+
+    // ---------------------------------------------------------------
+    // SNAKE — fallbacks primitivos (cuando los sprites no cargan)
+    // ---------------------------------------------------------------
+
+    // Rectángulo redondeado auxiliar
+    _roundRect(x, y, w, h, r) {
+        this.ctx.beginPath();
+        this.ctx.moveTo(x + r, y);
+        this.ctx.lineTo(x + w - r, y);
+        this.ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        this.ctx.lineTo(x + w, y + h - r);
+        this.ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        this.ctx.lineTo(x + r, y + h);
+        this.ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        this.ctx.lineTo(x, y + r);
+        this.ctx.quadraticCurveTo(x, y, x + r, y);
         this.ctx.closePath();
     }
 
-    getBodySpriteKey(snake, index) {
-        const body = snake.body;
-
-        const current = body[index];
-        const previous = body[index - 1];
-        const next = body[index + 1];
-
-        // Cabeza.
-        if (index === 0) {
-            if (snake.direction === "UP" || snake.direction === "DOWN") {
-                return "vertical";
-            }
-
-            return "horizontal";
-        }
-
-        // Cola.
-        if (!next && previous) {
-            if (previous.x === current.x) {
-                return "vertical";
-            }
-
-            return "horizontal";
-        }
-
-        if (!previous || !next) {
-            return "horizontal";
-        }
-
-        // Rectas.
-        if (previous.x === next.x) {
-            return "vertical";
-        }
-
-        if (previous.y === next.y) {
-            return "horizontal";
-        }
-
-        // Curvas.
-        const connectsLeft = previous.x < current.x || next.x < current.x;
-        const connectsRight = previous.x > current.x || next.x > current.x;
-        const connectsUp = previous.y < current.y || next.y < current.y;
-        const connectsDown = previous.y > current.y || next.y > current.y;
-
-        if (connectsLeft && connectsUp) return "curveLeftUp";
-        if (connectsLeft && connectsDown) return "curveLeftDown";
-        if (connectsRight && connectsUp) return "curveRightUp";
-        if (connectsRight && connectsDown) return "curveRightDown";
-
-        return "horizontal";
-    }
-
-    getBodyTransform(spriteKey, cellWidth, cellHeight) {
-        /*
-            Ajustes visuales de tamaño y posición.
-            Si alguna curva queda corrida, tocá solamente su offsetX u offsetY.
-        */
-
-        const transforms = {
-            horizontal: {
-                width: cellWidth * 1.04,
-                height: cellHeight * 1.04,
-                offsetX: -cellWidth * 0.02,
-                offsetY: -cellHeight * 0.02,
-            },
-
-            vertical: {
-                width: cellWidth * 1.04,
-                height: cellHeight * 1.04,
-                offsetX: -cellWidth * 0.02,
-                offsetY: -cellHeight * 0.02,
-            },
-
-            curveLeftUp: {
-                width: cellWidth * 1.10,
-                height: cellHeight * 1.10,
-                offsetX: -cellWidth * 0.05,
-                offsetY: -cellHeight * 0.05,
-            },
-
-            curveLeftDown: {
-                width: cellWidth * 1.10,
-                height: cellHeight * 1.10,
-                offsetX: -cellWidth * 0.05,
-                offsetY: -cellHeight * 0.01,
-            },
-
-            curveRightUp: {
-                width: cellWidth * 1.10,
-                height: cellHeight * 1.10,
-                offsetX: -cellWidth * 0.01,
-                offsetY: -cellHeight * 0.05,
-            },
-
-            curveRightDown: {
-                width: cellWidth * 1.10,
-                height: cellHeight * 1.10,
-                offsetX: -cellWidth * 0.01,
-                offsetY: -cellHeight * 0.01,
-            },
-        };
-
-        return transforms[spriteKey] || transforms.horizontal;
-    }
-
-    drawBodyTexture(snake, x, y, cellWidth, cellHeight, index) {
-        const id = this.getSnakeId(snake);
-        const spriteKey = this.getBodySpriteKey(snake, index);
-        const image = this.snakeBodies[id]?.[spriteKey];
-
-        if (!image || !image.complete || image.naturalWidth === 0) {
-            return false;
-        }
-
-        const transform = this.getBodyTransform(spriteKey, cellWidth, cellHeight);
-
-        const drawX = x + transform.offsetX;
-        const drawY = y + transform.offsetY;
-        const sizeW = transform.width;
-        const sizeH = transform.height;
+    // Dibuja un segmento de cuerpo con primitivas (fallback sin sprite)
+    _drawSegmentFallback(snake, x, y, cw, ch) {
+        const c  = this._snakeColors(snake);
+        const sw = cw * 0.82;
+        const sh = ch * 0.82;
+        const ix = x + (cw - sw) / 2;
+        const iy = y + (ch - sh) / 2;
+        const r  = Math.min(sw, sh) * 0.28;
 
         this.ctx.save();
-
-        this.ctx.shadowColor = "rgba(0, 0, 0, 0.14)";
-        this.ctx.shadowBlur = 2;
-        this.ctx.shadowOffsetY = 1;
-
-        this.ctx.drawImage(image, drawX, drawY, sizeW, sizeH);
-
-        this.ctx.restore();
-
-        return true;
-    }
-
-    drawBodySegment(snake, x, y, cellWidth, cellHeight, index) {
-        const colors = this.getSnakeColors(snake);
-
-        const sizeW = cellWidth * 0.82;
-        const sizeH = cellHeight * 0.82;
-
-        const innerX = x + (cellWidth - sizeW) / 2;
-        const innerY = y + (cellHeight - sizeH) / 2;
-
-        const radius = Math.min(sizeW, sizeH) * 0.28;
-
-        this.ctx.save();
-
-        // Sombra.
-        this.ctx.fillStyle = colors.shadow;
-        this.ctx.beginPath();
-        this.ctx.ellipse(
-            x + cellWidth / 2,
-            y + cellHeight * 0.72,
-            sizeW * 0.38,
-            sizeH * 0.16,
-            0,
-            0,
-            Math.PI * 2
-        );
+        this._roundRect(ix, iy, sw, sh, r);
+        this.ctx.fillStyle = c.main;
         this.ctx.fill();
-
-        // Cuerpo base.
-        this.roundedPath(innerX, innerY, sizeW, sizeH, radius);
-        this.ctx.fillStyle = colors.main;
-        this.ctx.fill();
-
         this.ctx.lineWidth = 1.5;
-        this.ctx.strokeStyle = colors.border;
+        this.ctx.strokeStyle = c.border;
         this.ctx.stroke();
-
-        // Brillo.
-        this.roundedPath(
-            innerX + sizeW * 0.10,
-            innerY + sizeH * 0.08,
-            sizeW * 0.80,
-            sizeH * 0.28,
-            radius * 0.7
-        );
-
-        this.ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
-        this.ctx.fill();
-
-        // Detalle.
-        this.roundedPath(
-            innerX + sizeW * 0.18,
-            innerY + sizeH * 0.34,
-            sizeW * 0.64,
-            sizeH * 0.24,
-            radius * 0.5
-        );
-
-        this.ctx.fillStyle = colors.detail;
-        this.ctx.globalAlpha = 0.72;
-        this.ctx.fill();
-        this.ctx.globalAlpha = 1;
-
-        if (index % 2 === 0) {
-            this.roundedPath(
-                innerX + sizeW * 0.12,
-                innerY + sizeH * 0.15,
-                sizeW * 0.16,
-                sizeH * 0.55,
-                radius * 0.35
-            );
-
-            this.ctx.fillStyle = "rgba(0, 0, 0, 0.10)";
-            this.ctx.fill();
-        }
-
         this.ctx.restore();
     }
 
-    drawHeadSprite(snake, x, y, cellWidth, cellHeight) {
-        const id = this.getSnakeId(snake);
-        const direction = snake.direction || "RIGHT";
-        const image = this.snakeHeads[id]?.[direction];
-
-        if (!image || !image.complete || image.naturalWidth === 0) {
-            return false;
-        }
-
-        const isEating = snake.eatingTimer && snake.eatingTimer > 0;
-        const baseSize = Math.min(cellWidth, cellHeight);
-
-        const size = isEating ? baseSize * 1.65 : baseSize * 1.38;
-
-        const centerX = x + cellWidth / 2;
-        const centerY = y + cellHeight / 2;
-
-        let offsetX = 0;
-        let offsetY = 0;
-
-        if (direction === "UP") offsetY = -cellHeight * 0.14;
-        if (direction === "DOWN") offsetY = cellHeight * 0.14;
-        if (direction === "LEFT") offsetX = -cellWidth * 0.14;
-        if (direction === "RIGHT") offsetX = cellWidth * 0.14;
+    // Dibuja una cabeza con primitivas (fallback sin sprite)
+    _drawHeadFallback(snake, x, y, cw, ch) {
+        const c  = this._snakeColors(snake);
+        const sw = cw * 0.9;
+        const sh = ch * 0.9;
+        const ix = x + (cw - sw) / 2;
+        const iy = y + (ch - sh) / 2;
+        const r  = Math.min(sw, sh) * 0.35;
+        const es = Math.max(2, Math.min(cw, ch) * 0.11);
 
         this.ctx.save();
-
-        this.ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
-        this.ctx.shadowBlur = 4;
-        this.ctx.shadowOffsetY = 2;
-
-        this.ctx.drawImage(
-            image,
-            centerX - size / 2 + offsetX,
-            centerY - size / 2 + offsetY,
-            size,
-            size
-        );
-
-        this.ctx.restore();
-
-        return true;
-    }
-
-    drawFallbackHead(snake, x, y, cellWidth, cellHeight) {
-        const colors = this.getSnakeColors(snake);
-
-        const sizeW = cellWidth * 0.88;
-        const sizeH = cellHeight * 0.88;
-
-        const innerX = x + (cellWidth - sizeW) / 2;
-        const innerY = y + (cellHeight - sizeH) / 2;
-
-        const radius = Math.min(sizeW, sizeH) * 0.35;
-
-        this.ctx.save();
-
-        this.roundedPath(innerX, innerY, sizeW, sizeH, radius);
-        this.ctx.fillStyle = colors.main;
+        this._roundRect(ix, iy, sw, sh, r);
+        this.ctx.fillStyle = c.main;
         this.ctx.fill();
-
-        this.ctx.lineWidth = 1.8;
-        this.ctx.strokeStyle = colors.border;
+        this.ctx.lineWidth = 2;
+        this.ctx.strokeStyle = c.border;
         this.ctx.stroke();
 
-        const eyeSize = Math.max(2, Math.min(cellWidth, cellHeight) * 0.10);
-
-        this.ctx.fillStyle = "#ffffff";
+        // Ojos
+        this.ctx.fillStyle = "#fff";
         this.ctx.beginPath();
-        this.ctx.arc(x + cellWidth * 0.35, y + cellHeight * 0.40, eyeSize, 0, Math.PI * 2);
-        this.ctx.arc(x + cellWidth * 0.65, y + cellHeight * 0.40, eyeSize, 0, Math.PI * 2);
+        this.ctx.arc(x + cw * 0.35, y + ch * 0.38, es, 0, Math.PI * 2);
+        this.ctx.arc(x + cw * 0.65, y + ch * 0.38, es, 0, Math.PI * 2);
         this.ctx.fill();
-
-        this.ctx.fillStyle = "#111111";
+        this.ctx.fillStyle = "#111";
         this.ctx.beginPath();
-        this.ctx.arc(x + cellWidth * 0.37, y + cellHeight * 0.40, eyeSize * 0.45, 0, Math.PI * 2);
-        this.ctx.arc(x + cellWidth * 0.67, y + cellHeight * 0.40, eyeSize * 0.45, 0, Math.PI * 2);
+        this.ctx.arc(x + cw * 0.36, y + ch * 0.38, es * 0.5, 0, Math.PI * 2);
+        this.ctx.arc(x + cw * 0.66, y + ch * 0.38, es * 0.5, 0, Math.PI * 2);
         this.ctx.fill();
-
         this.ctx.restore();
     }
 
-    drawSnake(snake, cols, rows) {
-        const cellWidth = this.canvas.width / cols;
-        const cellHeight = this.canvas.height / rows;
+    // ---------------------------------------------------------------
+    // SNAKE — dibujo completo con interpolación lineal (LERP)
+    // ---------------------------------------------------------------
 
-        for (let index = snake.body.length - 1; index >= 0; index--) {
-            const part = snake.body[index];
+    /**
+     * Dibuja la serpiente completa.
+     * @param {Snake}  snake    — objeto serpiente activo
+     * @param {number} cols     — columnas del tablero
+     * @param {number} rows     — filas del tablero
+     * @param {number} progress — valor 0→1, progreso de animación entre el tick anterior y el actual
+     *
+     * LERP: para cada segmento interpolamos entre su posición VIEJA (oldBody)
+     * y su posición NUEVA (body), usando el factor `progress`.
+     * Esto produce un deslizamiento suave entre casillas.
+     */
+    drawSnake(snake, cols, rows, progress = 0) {
+        if (!snake || !snake.body) return;
+        const { W, H } = this;
+        if (W === 0 || H === 0) return;
 
-            const x = part.x * cellWidth;
-            const y = part.y * cellHeight;
+        const cw = W / cols;
+        const ch = H / rows;
 
-            const bodyTextureLoaded = this.drawBodyTexture(
-                snake,
-                x,
-                y,
-                cellWidth,
-                cellHeight,
-                index
-            );
+        // Función LERP para una coordenada
+        const lerp = (a, b, t) => a + (b - a) * t;
 
-            if (!bodyTextureLoaded) {
-                this.drawBodySegment(snake, x, y, cellWidth, cellHeight, index);
-            }
+        // Dibujar de cola a cabeza (así la cabeza queda encima de todo)
+        for (let i = snake.body.length - 1; i >= 0; i--) {
+            const cur = snake.body[i];
+            // Posición anterior del mismo segmento
+            const old = (snake.oldBody && snake.oldBody[i]) ? snake.oldBody[i] : cur;
 
-            if (index === 0) {
-                const spriteLoaded = this.drawHeadSprite(
-                    snake,
-                    x,
-                    y,
-                    cellWidth,
-                    cellHeight
-                );
+            // Posición interpolada en coordenadas de celda
+            const px = lerp(old.x, cur.x, progress);
+            const py = lerp(old.y, cur.y, progress);
 
-                if (!spriteLoaded) {
-                    this.drawFallbackHead(snake, x, y, cellWidth, cellHeight);
+            // Coordenadas en píxeles
+            const sx = px * cw;
+            const sy = py * ch;
+
+            if (i === 0) {
+                // ── CABEZA ──
+                if (!this._drawHeadSprite(snake, sx, sy, cw, ch)) {
+                    this._drawHeadFallback(snake, sx, sy, cw, ch);
+                }
+            } else {
+                // ── CUERPO ──
+                if (!this._drawSegmentSprite(snake, sx, sy, cw, ch, i)) {
+                    this._drawSegmentFallback(snake, sx, sy, cw, ch);
                 }
             }
         }
     }
 
-    drawFood(food, cols, rows) {
-        const cellWidth = this.canvas.width / cols;
-        const cellHeight = this.canvas.height / rows;
+    // ---------------------------------------------------------------
+    // ENTRY POINT
+    // ---------------------------------------------------------------
 
-        const type = food.type || "pizza";
-        const image = this.foodImages[type];
+    // Renderiza una escena completa: tablero, comida y serpiente
+    drawGame(snake, food, cols, rows, progress = 0) {
+        if (!this.canvas || !this.ctx) return;
+        if (this.W === 0 || this.H === 0) return;
 
-        const x = food.x * cellWidth;
-        const y = food.y * cellHeight;
-
-        this.ctx.save();
-
-        this.ctx.fillStyle = "rgba(255, 215, 0, 0.22)";
-        this.ctx.beginPath();
-        this.ctx.arc(
-            x + cellWidth / 2,
-            y + cellHeight / 2,
-            Math.min(cellWidth, cellHeight) * 0.48,
-            0,
-            Math.PI * 2
-        );
-        this.ctx.fill();
-
-        this.ctx.restore();
-
-        if (image && image.complete && image.naturalWidth > 0) {
-            const size = Math.min(cellWidth, cellHeight) * 0.90;
-
-            this.ctx.drawImage(
-                image,
-                x + (cellWidth - size) / 2,
-                y + (cellHeight - size) / 2,
-                size,
-                size
-            );
-        } else {
-            this.ctx.font = `${Math.floor(Math.min(cellWidth, cellHeight) * 0.8)}px serif`;
-            this.ctx.textAlign = "center";
-            this.ctx.textBaseline = "middle";
-
-            this.ctx.fillText(
-                type === "pizza" ? "🍕" : "🧉",
-                x + cellWidth / 2,
-                y + cellHeight / 2
-            );
-        }
-    }
-
-    drawGame(snake, food, cols, rows) {
         this.clear();
         this.drawBoard(cols, rows);
         this.drawFood(food, cols, rows);
-        this.drawSnake(snake, cols, rows);
+        this.drawSnake(snake, cols, rows, progress);
     }
 }

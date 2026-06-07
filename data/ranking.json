@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "player": "Argentina",
+    "score": 95,
+    "level": 2,
+    "mode": "versus",
+    "date": "5/6/2026"
+  },
+  {
+    "player": "Italia",
+    "score": 0,
+    "level": 1,
+    "mode": "versus",
+    "date": "5/6/2026"
+  }
+]

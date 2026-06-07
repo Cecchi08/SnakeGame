@@ -1,5 +1,4 @@
-// audio.js — Sonidos del juego
-// Maneja los efectos de sonido del Snake Romano.
+// audio.js — Gestor asíncrono para la carga en caché y reproducción de efectos de sonido mp3
 
 class SoundManager {
     constructor() {

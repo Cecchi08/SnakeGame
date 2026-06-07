@@ -1,5 +1,4 @@
-// server.js — Servidor Express del Snake Romano
-// Sirve archivos estáticos, muestra el HTML principal y maneja el ranking separado por modo.
+// server.js — Servidor backend Node.js que maneja los estáticos, las vistas y la API de puntuaciones
 
 import express from "express";
 import fs from "fs";
@@ -7,7 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const app = express();
-const PORT = 3005;
+const PORT = 3007;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -90,7 +89,7 @@ app.post("/api/ranking", (req, res) => {
         const ranking = readRanking();
 
         const newScore = {
-            player: String(player).trim().slice(0, 20),
+            player: String(player).trim().slice(0, 30),
             score,
             level,
             mode,

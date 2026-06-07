@@ -1,5 +1,4 @@
-// storage.js — Ranking separado por modo de juego
-// Maneja guardar, obtener, mostrar y borrar puntajes de 1 jugador y 1 vs 1.
+// storage.js — API client local para la gestión de fetch, guardado y renderizado del ranking de puntuaciones
 
 const API_RANKING_URL = "/api/ranking";
 
@@ -86,7 +85,10 @@ async function renderRanking() {
             return;
         }
 
-        scores.forEach((item, index) => {
+        // Mostrar solo los mejores 3 puntajes
+        const topScores = scores.slice(0, 3);
+
+        topScores.forEach((item, index) => {
             const li = document.createElement("li");
             li.className = "ranking-item";
 
